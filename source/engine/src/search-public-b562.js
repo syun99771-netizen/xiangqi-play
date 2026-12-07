@@ -18,6 +18,8 @@ export class Search {
   run(board,{depth=8,movetime=1000,nodes=Infinity,onInfo=()=>{},stopFlag,weights,gameHistory=[],historyComplete=false,historyOriginFEN}={}) {
     const runStart=this.now(); // Entire setup/history validation belongs to the think budget.
     this.completedRootWin=null;
+    this.retainCompletedRootRescue=this.options.retainCompletedRootRescue===true&&!this.options.rootPvs;
+    this.completedRootRescue=null;this.refutedRootIncumbent=null;
     this.retainCompletedRootWin=this.options.retainCompletedRootWin===true&&this.options.repetitionPolicy==='verified-check-terminal'&&this.options.checkAware&&this.options.qsearchRepetition&&!this.options.ttBounds&&!this.options.nullMove&&!this.options.lmr&&this.options.checkExtensions===0;
     const strictHistory=this.options.repetitionPolicy==='verified-check-terminal'?validateSearchHistory(board,gameHistory,{historyComplete,historyOriginFEN}):null;
     const historyValidationMs=strictHistory?this.now()-runStart:0;
@@ -29,7 +31,7 @@ export class Search {
     if(setupEnd>=this.deadline){this.stopped=true;this.stopReason='time';}
     for(let d=1;d<=depth&&!this.stopped;d++) {
       // Guard counts describe visited return sites, not provenance of the root score.
-      const iterationCycleStart=this.totalCycleGuardReturns;this.completedRootWin=null;
+      const iterationCycleStart=this.totalCycleGuardReturns;this.completedRootWin=null;this.completedRootRescue=null;this.refutedRootIncumbent=null;
       try {
         const result=this.root(d,bestMove);bestMove=result.move;score=result.score;pv=this.principalVariation(bestMove,d);completedDepth=d;
         this.completedIterationCycleGuardReturns=this.totalCycleGuardReturns-iterationCycleStart;
@@ -48,7 +50,11 @@ export class Search {
     if(this.retainCompletedRootWin&&this.completedRootWin&&this.completedRootWin.searchDepth>completedDepth&&this.stopped&&['time','nodes'].includes(this.stopReason)&&!finalCancelled){
       const w=this.completedRootWin;bestMove=w.move;score=null;pv=[w.move];forcedWin={...w,lastCompletedDepth:completedDepth,rootIterationComplete:false,scoreBound:'lower',meaning:'Forced public-rule win found in a completed root subtree; not a shortest-win or completed-iteration claim'};
     }
-    return {...(forcedWin?{forcedWin}:{}),publicMateMaterialReturns:this.publicMateMaterialReturns,publicMaterialProbeCalls:this.publicMaterialProbeCalls,publicMaterialProbeMoves:this.publicMaterialProbeMoves,publicClockReturns:this.publicClockReturns,directMaterialReturns:this.directMaterialReturns,timeBasis:this.timeBasis,move:bestMove,score,pv,depth:completedDepth,seldepth:this.selDepth,extensions:this.extensions,nodes:this.nodes,time:resultTime,stopped:this.stopped,stopReason:this.stopReason,completionReason:this.completionReason,completedIterationCycleGuardReturns:this.completedIterationCycleGuardReturns,totalCycleGuardReturns:this.totalCycleGuardReturns,abortedIterationCycleGuardReturns:this.abortedIterationCycleGuardReturns,completedIterations:this.completedIterations,strictTerminalReturns:this.strictTerminalReturns,approxCycleGuards:this.approxCycleGuards,repetitionPolicy:this.options.repetitionPolicy,historyScope:this.historyScope,setupMs,historyValidationMs,publicRuleComputes:this.publicRuleComputes,publicRuleHits:this.publicRuleHits,publicRuleMemoClears:this.publicRuleMemoClears,publicRuleCalls:this.publicRuleCalls,publicRuleTerminalReturns:this.publicRuleTerminalReturns,publicRuleClockMs:this.publicRuleClockMs};
+    let rootRescue=null;
+    if(!forcedWin&&this.retainCompletedRootWin&&this.retainCompletedRootRescue&&this.completedRootRescue&&completedDepth>0&&this.completedRootRescue.depth>completedDepth&&this.completedRootRescue.rejectedMove===bestMove&&this.stopped&&(this.stopReason==='nodes'||this.stopReason==='time')&&!finalCancelled){
+      rootRescue={...this.completedRootRescue,lastCompletedDepth:completedDepth,rootIterationComplete:false};bestMove=rootRescue.move;score=null;pv=[bestMove];
+    }
+    return {...(forcedWin?{forcedWin}:{}),...(rootRescue?{rootRescue}:{}),publicMateMaterialReturns:this.publicMateMaterialReturns,publicMaterialProbeCalls:this.publicMaterialProbeCalls,publicMaterialProbeMoves:this.publicMaterialProbeMoves,publicClockReturns:this.publicClockReturns,directMaterialReturns:this.directMaterialReturns,timeBasis:this.timeBasis,move:bestMove,score,pv,depth:completedDepth,seldepth:this.selDepth,extensions:this.extensions,nodes:this.nodes,time:resultTime,stopped:this.stopped,stopReason:this.stopReason,completionReason:this.completionReason,completedIterationCycleGuardReturns:this.completedIterationCycleGuardReturns,totalCycleGuardReturns:this.totalCycleGuardReturns,abortedIterationCycleGuardReturns:this.abortedIterationCycleGuardReturns,completedIterations:this.completedIterations,strictTerminalReturns:this.strictTerminalReturns,approxCycleGuards:this.approxCycleGuards,repetitionPolicy:this.options.repetitionPolicy,historyScope:this.historyScope,setupMs,historyValidationMs,publicRuleComputes:this.publicRuleComputes,publicRuleHits:this.publicRuleHits,publicRuleMemoClears:this.publicRuleMemoClears,publicRuleCalls:this.publicRuleCalls,publicRuleTerminalReturns:this.publicRuleTerminalReturns,publicRuleClockMs:this.publicRuleClockMs};
   }
   legalMoves(ply,options={}){if(!this.options.typedMoveBuffers)return this.board.generateLegalMoves(options);if(!Number.isInteger(ply)||ply<0||ply>100)throw Error('Move buffer ply out of range');const buffer=this.moveBufferSlots[ply]??(this.moveBufferSlots[ply]=new MoveBuffer());return this.board.generateLegalMovesInto(buffer,options);}
   ttGet(key){return this.options.typedTT?this.tt.get(this.board.hash,this.board.hashHi,this.ttEntry):this.tt.get(key);}
@@ -76,6 +82,10 @@ export class Search {
   root(depth,preferred){const b=this.board;let extensionsLeft=this.options.checkExtensions;if(extensionsLeft>0&&b.inCheck()){depth++;extensionsLeft--;this.extensions++;}let best=-INF,move=null,alpha=-INF;const moves=this.order(this.legalMoves(0),preferred,0);this.pushPath();if(this.options.checkAware)this.pushCheckState(b.inCheck());
     try {let index=0;for(const m of moves){const cycleStart=this.totalCycleGuardReturns;const u=this.makeSearchMove(m);let s;try{if(this.options.rootPvs&&index>0){s=-this.negamax(depth-1,-alpha-1,-alpha,1,true,extensionsLeft);if(s>alpha)s=-this.negamax(depth-1,-INF,-alpha,1,true,extensionsLeft);}else s=-this.negamax(depth-1,-INF,-alpha,1,true,extensionsLeft);index++;}finally{this.unmakeSearchMove(u);}
       if(this.retainCompletedRootWin&&Number.isInteger(s)&&s>MATE-100&&s<MATE&&s>alpha&&this.totalCycleGuardReturns===cycleStart&&this.now()<this.deadline&&!(this.stopFlag&&Atomics.load(this.stopFlag,0))&&(!this.completedRootWin||s>this.completedRootWin.scoreLowerBound))this.completedRootWin={move:m,scoreLowerBound:s,winWithinPlies:MATE-s,searchDepth:depth,nodesWhenFound:this.nodes,cycleGuardReturns:0};
+      if(this.retainCompletedRootRescue&&this.retainCompletedRootWin&&extensionsLeft===0&&this.totalCycleGuardReturns===cycleStart&&Number.isInteger(s)){
+        if(index===1&&m===preferred&&s>-MATE&&s<=-MATE+4)this.refutedRootIncumbent={move:m,score:s};
+        if(index>1&&this.refutedRootIncumbent&&s>alpha&&Math.abs(s)<=MATE-100&&this.now()<this.deadline&&!(this.stopFlag&&Atomics.load(this.stopFlag,0)))this.completedRootRescue={move:m,rejectedMove:this.refutedRootIncumbent.move,rejectedScore:this.refutedRootIncumbent.score,depth,nodesWhenFound:this.nodes};
+      }
       if(s>best){best=s;move=m;}alpha=Math.max(alpha,s);}}
     finally{this.popPath();this.pathStates.pop();}return {move,score:move===null?-MATE:best};}
   negamax(depth,alpha,beta,ply,allowNull=true,extensionsLeft=0){this.selDepth=Math.max(this.selDepth??0,ply);this.tick();const b=this.board;
@@ -87,7 +97,12 @@ export class Search {
     if(ply>=100){if(!this.legalMoves(ply).length)return -MATE+ply;this.stopped=true;this.stopReason='hard-ply';throw STOP;}
     if(depth>=0&&extensionsLeft>0&&!this.nullDepth){if(check===null)check=b.inCheck();this.resolvePublicClock(check);if(check){depth++;extensionsLeft--;this.extensions=(this.extensions??0)+1;if(depth===1){const terminal=this.publicNonRepetitionTerminal(ply);if(terminal!==null)return terminal;}}}
     // Verified public search forbids TT score bounds; leaves only need qsearch.
-    if(depth<=0&&!this.options.ttBounds)return this.qsearch(alpha,beta,ply,0);
+    if(depth<=0&&!this.options.ttBounds){
+      // The pre-bridge check above returned null, otherwise we never get here.
+      // No path/board/history update before qsearch checks the same node.
+      const knownNonRepeat=this.options.reuseBridgeNonRepeat===true&&this.options.checkAware&&!this.nullDepth&&this.repetitionValue===nativeRepetitionValue;
+      return this.qsearch(alpha,beta,ply,0,knownNonRepeat);
+    }
     const key=this.options.typedTT?null:b.key(),originalAlpha=alpha,tt=this.options.tt?this.ttGet(key):null;
     // Until full repetition-history context is part of the key, TT scores are
     // ordering hints only. Bounds from another ancestor/history can be unsound.
@@ -132,8 +147,13 @@ export class Search {
     if(fast){
       // Reverse chronology, stopping only after the last TWO exact matches.
       // Numeric hashes are filters, never a substitute for the 90-square check.
-      for(let i=path.length-1;i>=0;i--){const state=path[i];if(state.hashLo===b.hashLo&&state.hashHi===b.hashHi&&sameSearchPosition(b,state)){if(last<0)last=historyLength+i;else{previous=historyLength+i;break;}}}
-      if(previous<0)for(let i=historyLength-1;i>=0;i--){const state=history[i];if(state.hashLo===b.hashLo&&state.hashHi===b.hashHi&&sameSearchPosition(b,state)){if(last<0)last=i;else{previous=i;break;}}}
+      // Material only decreases at legal captures. The position immediately
+      // after the last capture is still eligible; rule-60 is not this clock.
+      const bound=this.options.captureBoundRepeatScan===true&&!this.nullDepth&&strict&&Array.isArray(this.publicRootMoves);
+      const pathFloor=bound?Math.max(0,path.length-b.halfmove):0;
+      const historyFloor=bound?Math.max(0,historyLength+path.length-b.halfmove):0;
+      for(let i=path.length-1;i>=pathFloor;i--){const state=path[i];if(state.hashLo===b.hashLo&&state.hashHi===b.hashHi&&sameSearchPosition(b,state)){if(last<0)last=historyLength+i;else{previous=historyLength+i;break;}}}
+      if(previous<0)for(let i=historyLength-1;i>=historyFloor;i--){const state=history[i];if(state.hashLo===b.hashLo&&state.hashHi===b.hashHi&&sameSearchPosition(b,state)){if(last<0)last=i;else{previous=i;break;}}}
     }else{
     for(let i=0;i<historyLength;i++)if(history[i].key===key&&(!strict||sameSearchPosition(b,history[i]))){previous=last;last=i;}
     for(let i=0;i<path.length;i++)if(path[i].key===key&&(!strict||sameSearchPosition(b,path[i]))){previous=last;last=historyLength+i;}
@@ -202,12 +222,12 @@ export class Search {
     }
     this.publicMateMaterialReturns++;return 0;
   }
-  qsearch(alpha,beta,ply,qply){this.selDepth=Math.max(this.selDepth??0,ply);this.tick();const b=this.board;const check=b.inCheck();this.resolvePublicClock(check);// Stand-pat is forbidden in check; avoid an unused evaluator/cache update.
+  qsearch(alpha,beta,ply,qply,knownNonRepeat=false){this.selDepth=Math.max(this.selDepth??0,ply);this.tick();const b=this.board;const check=b.inCheck();this.resolvePublicClock(check);// Stand-pat is forbidden in check; avoid an unused evaluator/cache update.
     const stand=check?0:this.evaluate(b,this.weights);
     let moves=this.legalMoves(ply,{capturesOnly:!check});
     if(this.options.typedMoveBuffers)moves=this.order(moves,null,ply);
     // Public repetition precedes clock, material and generic no-legal loss.
-    if(this.options.qsearchRepetition&&!this.nullDepth){const repeated=this.repetitionValue(ply);if(repeated!==null){this.totalCycleGuardReturns=(this.totalCycleGuardReturns??0)+1;return repeated;}}
+    if(!knownNonRepeat&&this.options.qsearchRepetition&&!this.nullDepth){const repeated=this.repetitionValue(ply);if(repeated!==null){this.totalCycleGuardReturns=(this.totalCycleGuardReturns??0)+1;return repeated;}}
     const terminal=this.publicNonRepetitionTerminal(ply);if(terminal!==null)return terminal;
     // Empty capture list alone is not stalemate. Xiangqi stalemate is a loss.
     if(!moves.length&&(check||!(this.qsearchLegalExistence?.(this,ply)??this.legalMoves(ply).length)))return -MATE+ply;
@@ -245,3 +265,5 @@ export class Search {
 const STOP=Symbol('stop');
 function toTT(v,p){return v>MATE-100?v+p:v<-MATE+100?v-p:v;}
 function fromTT(v,p){return v>MATE-100?v-p:v<-MATE+100?v+p:v;}
+
+const nativeRepetitionValue=Search.prototype.repetitionValue;

@@ -26,7 +26,8 @@
     "models/README.md",
     "web/",
     "scripts/",
-    ".github/"
+    ".github/",
+    "algorithm-core.mjs"
   ],
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",

@@ -77,7 +77,7 @@ function advance(){
    finish(limits.mode!=='time'&&r.depth===0&&r.status!=='proven-endgame'&&!forcedWinResult(r)?{...r,move:null}:r);
   }
  };
- watchdog=setTimeout(()=>fail('模型加载超时，请重试'),120000);
+ watchdog=setTimeout(()=>fail('引擎启动超时，请重试'),120000);
  worker.postMessage({id,request:game.request(limits)});
 }
 function settings(){

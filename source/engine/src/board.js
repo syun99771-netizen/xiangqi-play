@@ -49,6 +49,32 @@ export function uciToMove(text) {
   const to=(9-Number(text[3]))*9+text.charCodeAt(2)-97;
   return from*90+to;
 }
+// Fixed geometry, in the baseline's exact move order. A negative blocker is a clear step.
+const normalShortGeometry=Array.from({length:2},(_,si)=>{
+  const side=si===0?1:-1;
+  return Array.from({length:8},(_,type)=>Array.from({length:90},(_,from)=>{
+    const moves=[],r=row(from),c=col(from);
+    const add=(to,blocker=-1)=>moves.push(to,blocker);
+    if(type===1){
+      const rr=r+(side===1?-1:1);
+      if(inside(rr,c))add(rr*9+c);
+      if(side===1?r<=4:r>=5){if(c>0)add(from-1);if(c<8)add(from+1);}
+    }else if(type===2){
+      for(const [dr,dc] of DIAG)if(palace(r+dr,c+dc,side))add((r+dr)*9+c+dc);
+    }else if(type===3){
+      for(const [dr,dc] of DIAG){
+        const rr=r+dr*2,cc=c+dc*2;
+        if(inside(rr,cc)&&(side===1?rr>=5:rr<=4))add(rr*9+cc,(r+dr)*9+c+dc);
+      }
+    }else if(type===4){
+      for(const [to,leg] of horseAt[from])add(to,leg);
+    }else if(type===7){
+      for(const [dr,dc] of ORTH)if(palace(r+dr,c+dc,side))add((r+dr)*9+c+dc);
+    }
+    return Int16Array.from(moves);
+  }));
+});
+
 export class Board {
   constructor(fen=START_FEN) {
     this.squares = new Int8Array(90);
@@ -189,44 +215,28 @@ export class Board {
     return false;
   }
   generatePseudoMoves({capturesOnly=false}={}) {
-    const moves=[],b=this.squares,side=this.turn;
+    const moves=[],b=this.squares,side=this.turn,table=normalShortGeometry[side===1?0:1];
     const add=(from,to)=> {const p=b[to];if(p*side<=0 && Math.abs(p)!==7 && (!capturesOnly||p))moves.push(from*90+to);};
-    for(let from=0;from<90;from++) {
+    for(let from=0;from<90;from++){
       const p=b[from];if(p*side<=0)continue;
-      const r=row(from),c=col(from);
-      switch(Math.abs(p)) {
-        case 1: {
-          const rr=r+(side===1?-1:1);
-          if(inside(rr,c))add(from,rr*9+c);
-          if(side===1?r<=4:r>=5) {if(c>0)add(from,from-1);if(c<8)add(from,from+1);}
-          break;
+      const type=Math.abs(p);
+      if(type!==5&&type!==6){
+        const pair=table[type]?.[from],origin=from*90;if(!pair)continue;
+        for(let i=0;i<pair.length;i+=2){
+          const stop=pair[i+1];if(stop>=0&&b[stop])continue;
+          const to=pair[i],q=b[to];if(q*side<=0&&Math.abs(q)!==7&&(!capturesOnly||q))moves.push(origin+to);
         }
-        case 2:
-          for(const [dr,dc] of DIAG) if(palace(r+dr,c+dc,side))add(from,(r+dr)*9+c+dc);
-          break;
-        case 3:
-          for(const [dr,dc] of DIAG) {
-            const rr=r+dr*2,cc=c+dc*2;
-            if(inside(rr,cc) && (side===1?rr>=5:rr<=4) && !b[(r+dr)*9+c+dc])add(from,rr*9+cc);
-          }
-          break;
-        case 4:
-          for(const [to,leg] of horseAt[from]) if(!b[leg])add(from,to);
-          break;
-        case 5: case 6:
-          for(const [dr,dc] of ORTH) {
-            let screen=false;
-            for(let rr=r+dr,cc=c+dc;inside(rr,cc);rr+=dr,cc+=dc) {
-              const to=rr*9+cc,occupied=b[to]!==0;
-              if(Math.abs(p)===6) {add(from,to);if(occupied)break;}
-              else if(!screen) {if(occupied)screen=true;else add(from,to);}
-              else if(occupied) {add(from,to);break;}
-            }
-          }
-          break;
-        case 7:
-          for(const [dr,dc] of ORTH)if(palace(r+dr,c+dc,side))add(from,(r+dr)*9+c+dc);
-          break;
+        continue;
+      }
+      const r=row(from),c=col(from);
+      for(const [dr,dc] of ORTH) {
+        let screen=false;
+        for(let rr=r+dr,cc=c+dc;inside(rr,cc);rr+=dr,cc+=dc) {
+          const to=rr*9+cc,occupied=b[to]!==0;
+          if(type===6) {add(from,to);if(occupied)break;}
+          else if(!screen) {if(occupied)screen=true;else add(from,to);}
+          else if(occupied) {add(from,to);break;}
+        }
       }
     }
     return moves;
