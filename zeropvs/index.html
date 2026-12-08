@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>ZeroPVS 0.1.7 · 中国象棋</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<header class="top"><strong>ZeroPVS</strong><span>0.1.7 · 自研纯 JavaScript 引擎</span></header>
+<main class="layout">
+<section class="play" aria-label="对弈">
+<h1>中国象棋</h1>
+<div class="board" id="board" role="group" aria-label="象棋棋盘"></div>
+<p id="status" role="status">载入棋盘…</p>
+</section>
+<aside class="panel">
+<h2>对局设置</h2>
+<div class="settings">
+<label>执子<select id="side"><option value="1">红方</option><option value="-1">黑方</option></select></label>
+<label>思考模式<select id="mode"><option value="timed">固定时间</option><option value="depth">固定层数</option><option value="infinite">无限思考</option></select></label>
+<label id="seconds-label">每步秒数<input type="number" id="seconds" value="1" min="0.1" max="60" step="0.1"></label>
+<label id="depth-label" hidden>搜索层数<input type="number" id="depth" value="4" min="1" max="32" step="1"></label>
+</div>
+<div class="buttons"><button id="restart">重新开局</button><button id="stop" disabled>停止并落子</button><button id="retry" hidden>重试</button></div>
+<section class="book"><h2>逐层分析</h2><p id="stats">等待引擎思考</p><div class="scroll"><table aria-label="逐层分析"><thead><tr><th scope="col">层数</th><th scope="col">走法</th><th scope="col">节点</th></tr></thead><tbody id="depths"></tbody></table></div></section>
+<section class="book"><h2>棋谱</h2><div class="scroll"><table aria-label="对局棋谱"><thead><tr><th scope="col">回合</th><th scope="col">红方</th><th scope="col">黑方</th></tr></thead><tbody id="moves"></tbody></table></div></section>
+<p class="note">当前为试验版。重复局面暂停待判，不自动判和；长将、长捉裁决尚未完整实现。</p>
+</aside>
+</main>
+</body>
+</html>

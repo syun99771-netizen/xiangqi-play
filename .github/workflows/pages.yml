@@ -1,4 +1,4 @@
-name: Verified engine and Pages
+name: ZeroPVS Web
 on:
   push:
     branches: [main]
@@ -10,25 +10,21 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    defaults:
-      run:
-        working-directory: source
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node verify-manifest.mjs
-      - name: Download pinned CC0 model
+      - name: Verify the independent browser runtime
         run: |
-          curl --fail --location --retry 3 'https://raw.githubusercontent.com/fairy-stockfish/Fairy-Stockfish-NNUE/5fbbb9e15fd882cec18a2a5c3d4bfa25dc07169b/xiangqi-c07e94a5c7cb.nnue' -o models/xiangqi-c07e94a5c7cb.nnue
-          echo 'c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d52e11  models/xiangqi-c07e94a5c7cb.nnue' | sha256sum --check
-      - run: npm test
-      - run: GITHUB_SHA="$(node -p "JSON.parse(require('fs').readFileSync('../release.json')).sourceCommit")" node scripts/build-pages.mjs
+          test -f zeropvs/index.html
+          test "$(find zeropvs -type f | wc -l)" -eq 10
+          for file in zeropvs/*.mjs; do node --check "$file"; done
+          node --input-type=module -e "import assert from 'node:assert/strict'; import {Board, perft} from './zeropvs/board.mjs'; import {search} from './zeropvs/search.mjs'; const board = new Board(); assert.equal(perft(board, 3), 79666); const result=search(board,{depth:2,qDepth:2}); assert.equal(result.depth,2); board.play(result.move)"
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: pages-dist
+          path: zeropvs
   deploy:
     needs: build
     permissions:
