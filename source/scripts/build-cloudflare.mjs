@@ -5,6 +5,22 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+// Cloudflare Workers Builds calls this path. Deploy the same allowlisted
+// independent browser runtime as GitHub Pages when the ZeroPVS site is present.
+const app=path.resolve(root,'../zeropvs');
+if(fs.existsSync(app)){
+ const files=['app.mjs','board.mjs','grid.svg','index.html','notation.mjs','repetition.mjs','search.mjs','style.css','version.json','worker.mjs'];
+ const entries=fs.readdirSync(app,{withFileTypes:true});
+ if(entries.length!==files.length||entries.some(e=>!e.isFile()||!files.includes(e.name)))throw Error('Unexpected ZeroPVS asset');
+ const v=JSON.parse(fs.readFileSync(path.join(app,'version.json'),'utf8'));
+ if(v.engine!=='ZeroPVS'||v.network!==false)throw Error('Unexpected ZeroPVS runtime');
+ const output=path.resolve(root,'../pages-dist');
+ fs.rmSync(output,{recursive:true,force:true});
+ fs.mkdirSync(output,{recursive:true});
+ for(const name of files)fs.copyFileSync(path.join(app,name),path.join(output,name));
+ console.log('Cloudflare release: '+v.engine+' '+v.version+', '+files.length+' static assets');
+ process.exit(0);
+}
 const run=(file,args=[],env=process.env)=>execFileSync(file,args,{cwd:root,env,stdio:'inherit'});
 run(process.execPath,['verify-manifest.mjs']);
 const metadata=JSON.parse(fs.readFileSync(path.join(root,'provenance/MODEL.json'))).network;

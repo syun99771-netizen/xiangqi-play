@@ -257,8 +257,8 @@
       "sha256": "1e5d9d2adcfa01d41aab85ba242c40fe0918f73de78dc1e856d85e9e16b418a2"
     },
     "scripts/build-cloudflare.mjs": {
-      "bytes": 1741,
-      "sha256": "c2199030cc513776e9850e691d101ad868a5341e9665b82684d0a09bda625d3a"
+      "bytes": 2800,
+      "sha256": "0333d05a28fa85f6ec5271a17f3b1bcb6487516abf3908665e2e646e79844fc8"
     },
     "scripts/build-pages.mjs": {
       "bytes": 1517,
