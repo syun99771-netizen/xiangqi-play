@@ -79,7 +79,7 @@ function advance(){
  clearRows();pending=true;get('stop').disabled=false;get('retry').hidden=true;status('引擎正在思考…');
  const id=++serial;
  try{
-  worker=new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./worker.mjs?v=0.1.22-web',import.meta.url),{type:'module'});
   worker.onerror=e=>{if(id===serial)fail(e.message||'浏览器未能加载计算模块');};
   worker.onmessage=({data})=>{
    if(id!==serial||data.id!==id)return;

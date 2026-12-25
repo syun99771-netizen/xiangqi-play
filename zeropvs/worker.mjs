@@ -1,5 +1,5 @@
 import {Board} from './board.mjs';
-import {search} from './search.mjs';
+import {search} from './search.mjs?v=0.1.22-web';
 
 self.onmessage=({data:{id,moves,mode,seconds,depth}})=>{
  const emit=(type,payload)=>self.postMessage({id,type,...payload});
